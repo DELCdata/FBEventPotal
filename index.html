@@ -522,7 +522,7 @@ html body :is(.ec-stat-label,.type-pill,.ec-stat-val,.pv-av,.save-chip,.tl-open,
     <button class="nav-out delc-hbtn" id="nav-data-btn" onclick="openData()" title="Data &amp; backups">&#128196;<span> Data</span></button>
     <button class="delc-hbtn pri" id="nav-new-btn" onclick="openNewEvent()">+<span> New event</span></button>
     <span class="nuser"><span class="avatar" id="nav-avatar"></span><span class="un" id="nav-user"></span></span>
-    <a class="nav-apps delc-hbtn" href="https://delcdata.github.io/DELCAppsHub/" title="Back to the DELC Apps Hub">Apps</a>
+    <a class="nav-apps delc-hbtn" href="https://delcdata.github.io/DELCAppsHub/" title="Back to the DELC Apps Hub Home page">Home</a>
     <button class="nav-out delc-hbtn" onclick="doLogout()">Sign out</button>
   </div>
   <div id="view-dash"><div id="wrap">
@@ -2155,6 +2155,14 @@ function budgetPrint(){
   ".bud-mrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border,#eef1f6);font-size:14px;font-weight:600}";
   document.head.appendChild(st);})();
 
+</script>
+<script id="delc-home-link">/* 2026-12-13: the header's Home button (was "Apps") goes back to the Hub you came from.
+   The Hub pages remember themselves in localStorage "delc_hub_home"; only the TEST Hub needs a redirect. */
+(function(){var RX=/^https:\/\/delcdata\.github\.io\/DELCAppsHub\/(index\.html)?([?#].*)?$/i;
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');
+if(!a||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||!RX.test(a.href))return;
+var h='';try{h=localStorage.getItem('delc_hub_home')||'';}catch(x){}
+if(/^https:\/\/delcdata\.github\.io\/DELCAppsHub\/test\/$/i.test(h)){e.preventDefault();location.href=h;}},true);})();
 </script>
 </body>
 </html>
