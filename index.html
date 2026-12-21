@@ -2034,21 +2034,49 @@ var BUD_MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","
 function budgetMonthsOn(){return budgetState.months!==false;}
 function budgetCols(d){if(d.y==="all")return budgetYears().slice().reverse().map(function(y){return {k:y,l:y};});return BUD_MON.map(function(l,i){return {k:String(i+1).padStart(2,"0"),l:l};});}
 function budgetColOf(e,d){return d.y==="all"?(e.date||"").slice(0,4):(e.date||"").slice(5,7);}
-function budgetSplit(evs,d,cols){var o={};cols.forEach(function(c){o[c.k]=0;});evs.forEach(function(e){var k=budgetColOf(e,d);if(k in o)o[k]+=budgetCost(e);});return o;}
+function budgetSplit(evs,d,cols,val){val=val||budgetCost;var o={};cols.forEach(function(c){o[c.k]=0;});evs.forEach(function(e){var k=budgetColOf(e,d);if(k in o)o[k]+=val(e);});return o;}
+/* attendance (2026-12-20): adults + children + kids' meals, same as the event's own total */
+function budgetAtt(e){var a=e.attendance||{};return (+a.adults||0)+(+a.children||0)+(+a.kidsMeals||0);}
+function fCount(v){return Math.round(v).toLocaleString("en-US");}
+function budgetShow(k){var s=budgetState.show||{};return s[k]!==false;}
+function budgetSetShow(k,v){budgetState.show=Object.assign({},budgetState.show||{});budgetState.show[k]=v;budgetSave();renderBudget();}
+/* per-type totals: attendance, cost, cost per person (only events that have attendance entered) */
+function budgetPP(evs){var n=evs.length,att=0,cost=0,ppCost=0,ppN=0,miss=0;evs.forEach(function(e){var a=budgetAtt(e),c=budgetCost(e);att+=a;cost+=c;if(a>0){ppCost+=c;ppN++;}else miss++;});
+  return {n:n,att:att,cost:cost,pp:att>0?ppCost/att:null,avgAtt:ppN?att/ppN:null,miss:miss};}
 function fWhole(v){return (v<0?"-$":"$")+Math.round(Math.abs(v)).toLocaleString("en-US");}
-function budgetCell(v){return Math.round(v)===0?'<span class="bud-z">—</span>':fWhole(v);}
-function budgetMonthTable(d){
+function budgetCell(v,f){return Math.round(v)===0?'<span class="bud-z">—</span>':(f||fWhole)(v);}
+/* att=true → attendance instead of cost (2026-12-20) */
+function budgetMonthTable(d,att){
+  var val=att?budgetAtt:budgetCost,F=att?fCount:fWhole,sum=function(evs){return evs.reduce(function(s,e){return s+val(e);},0);};
   var cols=budgetCols(d),allEv=[];d.groups.forEach(function(g){g.rows.forEach(function(r){allEv=allEv.concat(r.ev);});});
-  var tot=budgetSplit(allEv,d,cols);
-  var tds=function(o){return cols.map(function(c){return '<td class="r num">'+budgetCell(o[c.k])+'</td>';}).join("");};
+  var tot=budgetSplit(allEv,d,cols,val);
+  var tds=function(o){return cols.map(function(c){return '<td class="r num">'+budgetCell(o[c.k],F)+'</td>';}).join("");};
   var body=d.groups.map(function(g){var gev=[];g.rows.forEach(function(r){gev=gev.concat(r.ev);});
-    var head='<tr class="bud-grow"><td>'+hEsc(g.budget)+(g.budget==="Not assigned"?"":" budget")+'</td>'+tds(budgetSplit(gev,d,cols))+'<td class="r num">'+fWhole(g.cost)+'</td></tr>';
+    var head='<tr class="bud-grow"><td>'+hEsc(g.budget)+(g.budget==="Not assigned"?"":" budget")+'</td>'+tds(budgetSplit(gev,d,cols,val))+'<td class="r num">'+F(sum(gev))+'</td></tr>';
     return head+g.rows.map(function(r){var open=!!budgetOpen[r.type]||!!budgetState.detail;
-      var main='<tr class="bud-row" onclick="budgetOpenRow(\''+encodeURIComponent(r.type)+'\')" title="Show the events"><td><span class="bud-caret">'+(open?"▾":"▸")+'</span><i class="sw" style="background:'+typeColor(r.type)+'"></i>'+hEsc(r.type)+'</td>'+tds(budgetSplit(r.ev,d,cols))+'<td class="r num"><b>'+fWhole(r.cost)+'</b></td></tr>';
-      var lines=open?r.ev.map(function(e){var k=budgetColOf(e,d);return '<tr class="bud-ev" onclick="showDetail('+e.id+')"><td>'+hEsc(e.name)+'</td>'+cols.map(function(c){return '<td class="r num">'+(c.k===k?fWhole(budgetCost(e)):"")+'</td>';}).join("")+'<td class="r num">'+fWhole(budgetCost(e))+'</td></tr>';}).join(""):"";
+      var main='<tr class="bud-row" onclick="budgetOpenRow(\''+encodeURIComponent(r.type)+'\')" title="Show the events"><td><span class="bud-caret">'+(open?"▾":"▸")+'</span><i class="sw" style="background:'+typeColor(r.type)+'"></i>'+hEsc(r.type)+'</td>'+tds(budgetSplit(r.ev,d,cols,val))+'<td class="r num"><b>'+F(sum(r.ev))+'</b></td></tr>';
+      var lines=open?r.ev.map(function(e){var k=budgetColOf(e,d);return '<tr class="bud-ev" onclick="showDetail('+e.id+')"><td>'+hEsc(e.name)+'</td>'+cols.map(function(c){return '<td class="r num">'+(c.k===k?F(val(e)):"")+'</td>';}).join("")+'<td class="r num">'+F(val(e))+'</td></tr>';}).join(""):"";
       return main+lines;}).join("");}).join("");
-  return '<div class="bud-wrap"><table class="bud-table bud-mon"><thead><tr><th>Budget / event type</th>'+cols.map(function(c){return '<th class="r">'+c.l+'</th>';}).join("")+'<th class="r">Total</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td>Total</td>'+tds(tot)+'<td class="r num">'+fWhole(d.total.cost)+'</td></tr></tfoot></table></div>';
+  return '<div class="bud-wrap"><table class="bud-table bud-mon"><thead><tr><th>Budget / event type</th>'+cols.map(function(c){return '<th class="r">'+c.l+'</th>';}).join("")+'<th class="r">Total</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td>Total</td>'+tds(tot)+'<td class="r num">'+F(sum(allEv))+'</td></tr></tfoot></table></div>';
 }
+/* Attendance summary (months off): events, attendance, avg per event */
+function budgetAttTable(d){
+  var row=function(lbl,evs,cls,sw){var p=budgetPP(evs);return '<tr class="'+cls+'"'+(cls==="bud-row"?' onclick="budgetOpenRow(\''+encodeURIComponent(lbl)+'\')" title="Show the events"':'')+'><td>'+(sw?'<span class="bud-caret">'+((budgetOpen[lbl]||budgetState.detail)?"▾":"▸")+'</span><i class="sw" style="background:'+typeColor(lbl)+'"></i>':'')+hEsc(lbl)+'</td><td class="r num">'+p.n+'</td><td class="r num">'+(p.n-p.miss)+'</td><td class="r num">'+(cls==="bud-row"?'<b>'+fCount(p.att)+'</b>':fCount(p.att))+'</td><td class="r num">'+(p.avgAtt==null?"—":fCount(p.avgAtt))+'</td></tr>';};
+  var allEv=[],body=d.groups.map(function(g){var gev=[];g.rows.forEach(function(r){gev=gev.concat(r.ev);});allEv=allEv.concat(gev);
+    return row(g.budget+(g.budget==="Not assigned"?"":" budget"),gev,"bud-grow")+g.rows.map(function(r){var open=!!budgetOpen[r.type]||!!budgetState.detail;
+      return row(r.type,r.ev,"bud-row",1)+(open?r.ev.map(function(e){var a=budgetAtt(e);return '<tr class="bud-ev" onclick="showDetail('+e.id+')"><td>'+hEsc(e.name)+' <span class="bud-st">'+hEsc(e.status||"Scheduled")+'</span></td><td class="r">'+fD(e.date).replace(/, \d{4}$/,"")+'</td><td></td><td class="r num">'+(a?fCount(a):'<span class="bud-z">not entered</span>')+'</td><td></td></tr>';}).join(""):"");}).join("");}).join("");
+  var t=budgetPP(allEv);
+  return '<div class="bud-wrap"><table class="bud-table"><thead><tr><th>Budget / event type</th><th class="r">Events</th><th class="r">With attendance</th><th class="r">Attendance</th><th class="r">Avg. per event</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td>Total</td><td class="r num">'+t.n+'</td><td class="r num">'+(t.n-t.miss)+'</td><td class="r num">'+fCount(t.att)+'</td><td class="r num">'+(t.avgAtt==null?"—":fCount(t.avgAtt))+'</td></tr></tfoot></table></div>';
+}
+/* Totals by event type: attendance, cost, cost per person */
+function budgetPPTable(d,plain){
+  var row=function(lbl,evs,cls,sw){var p=budgetPP(evs);return '<tr class="'+cls+'"><td>'+(sw&&!plain?'<i class="sw" style="background:'+typeColor(lbl)+'"></i>':'')+hEsc(lbl)+'</td><td class="r num">'+p.n+'</td><td class="r num">'+fCount(p.att)+'</td><td class="r num">'+fMoney(p.cost)+'</td><td class="r num">'+(p.pp==null?"—":(cls==="bud-row"?'<b>'+fMoney(p.pp)+'</b>':fMoney(p.pp)))+'</td></tr>';};
+  var allEv=[],body=d.groups.map(function(g){var gev=[];g.rows.forEach(function(r){gev=gev.concat(r.ev);});allEv=allEv.concat(gev);
+    return row(g.budget+(g.budget==="Not assigned"?"":" budget"),gev,"bud-grow")+g.rows.map(function(r){return row(r.type,r.ev,"bud-row",1);}).join("");}).join("");
+  var t=budgetPP(allEv);
+  return {miss:t.miss,html:'<div class="bud-wrap"><table class="bud-table bud-pp"><thead><tr><th>Budget / event type</th><th class="r">Events</th><th class="r">Attendance</th><th class="r">Actual cost</th><th class="r">Avg. cost per person</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td>Total</td><td class="r num">'+t.n+'</td><td class="r num">'+fCount(t.att)+'</td><td class="r num">'+fMoney(t.cost)+'</td><td class="r num">'+(t.pp==null?"—":fMoney(t.pp))+'</td></tr></tfoot></table></div>'};
+}
+function budgetPPNote(miss){return 'Avg. cost per person = actual cost of the events that have attendance entered ÷ their attendance.'+(miss?' <b>'+miss+' event'+(miss===1?' has':'s have')+' no attendance entered</b> and '+(miss===1?'is':'are')+' left out of cost per person (still counted in Events and Actual cost).':'');}
 function renderBudget(){
   if(!budgetMap&&budgetMapState!=="loading")budgetLoadMap();
   var all=budgetTypes(),ys=budgetYears(),d=budgetData(),sel=d.sel,mxType=Math.max.apply(null,[1].concat.apply([1],d.groups.map(function(g){return g.rows.map(function(r){return r.cost;});})));
@@ -2080,13 +2108,22 @@ function renderBudget(){
       '<div class="bud-pick">'+pick+'</div>'+
       '<div class="bud-opts"><label>Year <select id="bud-year" onchange="budgetSetYear(this.value)"><option value="all"'+(d.y==="all"?" selected":"")+'>All years</option>'+ys.map(function(y){return '<option value="'+y+'"'+(y===d.y?" selected":"")+'>'+y+'</option>';}).join("")+'</select></label>'+
       '<label class="bud-check"><input type="checkbox" '+(d.done?"checked":"")+' onchange="budgetSet(\'done\',this.checked)"> Completed events only</label>'+
-      '<label class="bud-check"><input type="checkbox" '+(budgetMonthsOn()?"checked":"")+' onchange="budgetSet(\'months\',this.checked)"> '+(d.y==="all"?"Years":"Months")+' as columns</label>'+'<label class="bud-check"><input type="checkbox" '+(budgetState.detail?"checked":"")+' onchange="budgetSet(\'detail\',this.checked)"> Show each event</label></div></div>'+
-    '<div class="card"><div class="bud-head"><div class="bud-title">Actual cost — '+hEsc(budgetTitle(sel))+'</div><div class="card-s">'+hEsc(budgetSub(d))+'</div></div>'+
+      '<label class="bud-check"><input type="checkbox" '+(budgetMonthsOn()?"checked":"")+' onchange="budgetSet(\'months\',this.checked)"> '+(d.y==="all"?"Years":"Months")+' as columns</label>'+'<label class="bud-check"><input type="checkbox" '+(budgetState.detail?"checked":"")+' onchange="budgetSet(\'detail\',this.checked)"> Show each event</label></div>'+
+      '<div class="bud-opts"><span style="font-weight:700;color:var(--label-2,#5d6a82)">Show</span>'+[["cost","Actual cost"],["att","Attendance"],["pp","Totals &amp; cost per person"]].map(function(x){return '<label class="bud-check"><input type="checkbox" '+(budgetShow(x[0])?"checked":"")+' onchange="budgetSetShow(\''+x[0]+'\',this.checked)"> '+x[1]+'</label>';}).join("")+'</div></div>'+
+    (budgetShow("cost")?'<div class="card"><div class="bud-head"><div class="bud-title">Actual cost — '+hEsc(budgetTitle(sel))+'</div><div class="card-s">'+hEsc(budgetSub(d))+'</div></div>'+
       (sel.length&&budgetMonthsOn()?budgetMonthTable(d)+'<p class="card-s" style="margin-top:10px">Actual cost by '+(d.y==="all"?"year":"month of the event date")+', rounded to whole dollars. Click a type to see its events.</p>':sel.length?'<div class="bud-wrap"><table class="bud-table"><thead><tr><th>Budget / event type</th><th class="r">Events</th><th class="r">Actual cost</th><th class="r">Avg. per event</th><th>Share of cost</th></tr></thead><tbody>'+body+'</tbody>'+
       '<tfoot><tr><td>Total</td><td class="r num">'+d.total.n+'</td><td class="r num">'+fMoney(d.total.cost)+'</td><td class="r num">'+(d.total.n?fMoney(d.total.avg):"—")+'</td><td></td></tr></tfoot></table></div>'+
       '<p class="card-s" style="margin-top:10px">Actual cost = each event\'s purchases minus credits, as entered on its Purchases tab. Click a type to see its events.</p>'
-      :'<p class="card-s">Pick at least one budget or event type above.</p>')+'</div>'+(unassigned?'':mapEd);
+      :'<p class="card-s">Pick at least one budget or event type above.</p>')+'</div>':'')+budgetExtraCards(d)+(unassigned?'':mapEd);
   document.querySelectorAll('#panel-budget input[data-mixed]').forEach(function(x){x.indeterminate=true;});
+}
+function budgetExtraCards(d){
+  var sel=d.sel,h="";if(!sel.length)return (!budgetShow("cost")&&(budgetShow("att")||budgetShow("pp")))?'<div class="card"><p class="card-s">Pick at least one budget or event type above.</p></div>':"";
+  if(budgetShow("att"))h+='<div class="card" style="margin-top:16px"><div class="bud-head"><div class="bud-title">Attendance — '+hEsc(budgetTitle(sel))+'</div><div class="card-s">'+hEsc(budgetSub(d))+'</div></div>'+
+    (budgetMonthsOn()?budgetMonthTable(d,true)+'<p class="card-s" style="margin-top:10px">People served (adults + children + kids’ meals) by '+(d.y==="all"?"year":"month of the event date")+'. Click a type to see its events.</p>'
+      :budgetAttTable(d)+'<p class="card-s" style="margin-top:10px">Attendance = adults + children + kids’ meals, as entered on each event. Avg. per event counts only events with attendance entered.</p>')+'</div>';
+  if(budgetShow("pp")){var t=budgetPPTable(d);h+='<div class="card" style="margin-top:16px"><div class="bud-head"><div class="bud-title">Totals by event type — attendance, cost &amp; cost per person</div><div class="card-s">'+hEsc(budgetSub(d))+'</div></div>'+t.html+'<p class="card-s" style="margin-top:10px">'+budgetPPNote(t.miss)+'</p></div>';}
+  return h;
 }
 function budgetToggle(i){var all=budgetTypes(),t=all[i],sel=budgetSel(),k=sel.indexOf(t);if(k>=0)sel.splice(k,1);else sel.push(t);budgetState.types=sel;budgetSave();renderBudget();}
 function budgetPickGroup(b,on){var sel=budgetSel(),ts=budgetTypes().filter(function(t){return budgetOf(t)===b;});sel=sel.filter(function(t){return ts.indexOf(t)<0;});if(on)sel=sel.concat(ts);budgetState.types=sel;budgetSave();renderBudget();}
@@ -2094,12 +2131,27 @@ function budgetAll(on){budgetState.types=on?budgetTypes():[];budgetSave();render
 function budgetSetYear(v){budgetState.year=v;budgetSave();renderBudget();}
 function budgetSet(k,v){budgetState[k]=v;budgetSave();renderBudget();}
 function budgetOpenRow(t){t=decodeURIComponent(t);budgetOpen[t]=!budgetOpen[t];renderBudget();}
+function budgetCsvExtra(d,L){
+  var cols=budgetCols(d),months=budgetMonthsOn();
+  if(budgetShow("att")){L.push([],["Attendance — "+budgetTitle(d.sel)]);
+    if(months){L.push(["Budget","Event type"].concat(cols.map(function(c){return c.l;})).concat(["Total"]));var all=[];
+      var sp=function(evs){var o=budgetSplit(evs,d,cols,budgetAtt);return cols.map(function(c){return Math.round(o[c.k]);});},sm=function(evs){return evs.reduce(function(s,e){return s+budgetAtt(e);},0);};
+      d.groups.forEach(function(g){var gev=[];g.rows.forEach(function(r){gev=gev.concat(r.ev);all=all.concat(r.ev);L.push([g.budget,r.type].concat(sp(r.ev)).concat([sm(r.ev)]));});L.push([g.budget+" budget total",""].concat(sp(gev)).concat([sm(gev)]));});
+      L.push(["Total",""].concat(sp(all)).concat([sm(all)]));}
+    else{L.push(["Budget","Event type","Events","With attendance","Attendance","Avg per event"]);var all=[];
+      d.groups.forEach(function(g){var gev=[];g.rows.forEach(function(r){gev=gev.concat(r.ev);all=all.concat(r.ev);var p=budgetPP(r.ev);L.push([g.budget,r.type,p.n,p.n-p.miss,p.att,p.avgAtt==null?"":p.avgAtt.toFixed(1)]);});var p=budgetPP(gev);L.push([g.budget+" budget total","",p.n,p.n-p.miss,p.att,p.avgAtt==null?"":p.avgAtt.toFixed(1)]);});
+      var t=budgetPP(all);L.push(["Total","",t.n,t.n-t.miss,t.att,t.avgAtt==null?"":t.avgAtt.toFixed(1)]);}}
+  if(budgetShow("pp")){L.push([],["Totals by event type — attendance, cost & cost per person"],["Budget","Event type","Events","Attendance","Actual cost","Avg cost per person"]);var all=[];
+    d.groups.forEach(function(g){var gev=[];g.rows.forEach(function(r){gev=gev.concat(r.ev);all=all.concat(r.ev);var p=budgetPP(r.ev);L.push([g.budget,r.type,p.n,p.att,p.cost.toFixed(2),p.pp==null?"":p.pp.toFixed(2)]);});var p=budgetPP(gev);L.push([g.budget+" budget total","",p.n,p.att,p.cost.toFixed(2),p.pp==null?"":p.pp.toFixed(2)]);});
+    var t=budgetPP(all);L.push(["Total","",t.n,t.att,t.cost.toFixed(2),t.pp==null?"":t.pp.toFixed(2)]);if(t.miss)L.push(["Note: "+t.miss+" event(s) have no attendance entered and are left out of cost per person."]);}
+}
 function budgetCsv(){
   if(budgetMonthsOn())return budgetCsvMonths();
   var d=budgetData(),q=function(v){v=String(v==null?"":v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;},L=[["Yearly overview — "+budgetTitle(d.sel)],[budgetSub(d)],[],["Budget","Event type","Events","Actual cost","Avg per event"]];
   d.groups.forEach(function(g){g.rows.forEach(function(r){L.push([g.budget,r.type,r.n,r.cost.toFixed(2),r.n?r.avg.toFixed(2):""]);if(budgetState.detail)r.ev.forEach(function(e){L.push([g.budget,"   "+e.name+" ("+(e.date||"")+")","",budgetCost(e).toFixed(2),""]);});});
     L.push([g.budget+" budget total","",g.n,g.cost.toFixed(2),g.n?g.avg.toFixed(2):""]);});
   L.push(["Total","",d.total.n,d.total.cost.toFixed(2),d.total.n?d.total.avg.toFixed(2):""]);
+  budgetCsvExtra(d,L);
   var blob=new Blob([L.map(function(r){return r.map(q).join(",");}).join("\r\n")],{type:"text/csv"}),a=document.createElement("a");
   a.href=URL.createObjectURL(blob);a.download="DELC budget report "+(d.y==="all"?"all years":d.y)+".csv";document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);
 }
@@ -2110,8 +2162,16 @@ function budgetCsvMonths(){
   d.groups.forEach(function(g){var gev=[];g.rows.forEach(function(r){gev=gev.concat(r.ev);allEv=allEv.concat(r.ev);L.push([g.budget,r.type].concat(sp(r.ev)).concat([r.cost.toFixed(2)]));if(budgetState.detail)r.ev.forEach(function(e){L.push([g.budget,"   "+e.name+" ("+(e.date||"")+")"].concat(sp([e])).concat([budgetCost(e).toFixed(2)]));});});
     L.push([g.budget+" budget total",""].concat(sp(gev)).concat([g.cost.toFixed(2)]));});
   L.push(["Total",""].concat(sp(allEv)).concat([d.total.cost.toFixed(2)]));
+  budgetCsvExtra(d,L);
   var blob=new Blob([L.map(function(r){return r.map(q).join(",");}).join("\r\n")],{type:"text/csv"}),a=document.createElement("a");
   a.href=URL.createObjectURL(blob);a.download="DELC budget report by "+(d.y==="all"?"year":"month "+d.y)+".csv";document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},500);
+}
+function budgetPrintExtra(d){
+  if(!d.sel.length)return "";var strip=function(h){return h.replace(/ onclick="[^"]*"/g,"").replace(/ title="[^"]*"/g,"").replace(/<span class="bud-caret">[^<]*<\/span>/g,"").replace(/<i class="sw"[^>]*><\/i>/g,"");},h="",
+    css='<style>#print-overlay .bud-mon{font-size:8.5pt}#print-overlay .bud-mon td,#print-overlay .bud-mon th{padding:4px 5px;white-space:nowrap}#print-overlay .bud-grow td{font-weight:800;background:#eef1f6;color:#1B3254;-webkit-print-color-adjust:exact;print-color-adjust:exact}#print-overlay .bud-row td:first-child{padding-left:14px}#print-overlay .bud-ev td{color:#4a566d;font-size:8pt}#print-overlay .bud-ev td:first-child{padding-left:26px}#print-overlay .bud-z{color:#b4bccb}#print-overlay h3.sec{font-size:13pt;color:#1B3254;margin:22px 0 2px;page-break-after:avoid}#print-overlay .sec-wrap{page-break-inside:avoid}</style>';
+  if(budgetShow("att"))h+='<div class="sec-wrap"><h3 class="sec">Attendance</h3>'+strip(budgetMonthsOn()?budgetMonthTable(d,true):budgetAttTable(d))+'</div>';
+  if(budgetShow("pp")){var t=budgetPPTable(d,true);h+='<div class="sec-wrap"><h3 class="sec">Totals by event type — attendance, cost &amp; cost per person</h3>'+t.html+'<div class="note">'+budgetPPNote(t.miss)+'</div></div>';}
+  return h?css+h:"";
 }
 function budgetPrint(){
   var d=budgetData(),title=budgetTitle(d.sel),ov=document.getElementById("print-overlay");
@@ -2122,7 +2182,8 @@ function budgetPrint(){
     '<div style="border-bottom:3px solid #1B3254;padding-bottom:10px;margin-bottom:16px"><div style="font-size:10pt;color:#5d6a82;font-weight:700">Duncansville Evangelical Lutheran Church — Service &amp; Hospitality</div><div style="font-size:20pt;font-weight:900;color:#1B3254">Yearly overview — '+hEsc(title)+'</div><div style="font-size:9pt;color:#5d6a82">'+hEsc(budgetSub(d))+'</div></div>';
   ov.innerHTML='<style>#print-overlay{font-family:"Helvetica Neue",Arial,sans-serif;color:#1a1a1a;font-size:11pt}#print-overlay table{width:100%;border-collapse:collapse;margin-top:6px}#print-overlay th{text-align:left;font-size:9pt;color:#5d6a82;text-transform:uppercase;letter-spacing:.04em;border-bottom:2px solid #1B3254;padding:6px 8px}#print-overlay td{padding:6px 8px;border-bottom:1px solid #e3e8f0}#print-overlay .r{text-align:right}#print-overlay tr.g td{font-weight:800;background:#eef1f6;color:#1B3254}#print-overlay tr.t td:first-child{padding-left:20px}#print-overlay tr.e td{font-size:9.5pt;color:#4a566d}#print-overlay tr.e td:first-child{padding-left:36px}#print-overlay tfoot td{font-weight:800;border-top:2px solid #1B3254;border-bottom:none}#print-overlay .note{font-size:8.5pt;color:#5d6a82;margin-top:14px}#print-overlay .close-btn{position:fixed;top:20px;right:20px;background:#1B3254;color:#fff;border:none;border-radius:8px;padding:8px 18px;font-size:13px;font-weight:700;cursor:pointer;z-index:10000}#print-overlay .print-btn{position:fixed;top:20px;right:120px;background:#fff;color:#1B3254;border:1px solid #1B3254;border-radius:8px;padding:8px 18px;font-size:13px;font-weight:700;cursor:pointer;z-index:10000}@media print{#print-overlay .close-btn,#print-overlay .print-btn{display:none}#print-overlay tr.g td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style>'+
     '<button class="print-btn" onclick="window.print()">🖨 Print</button><button class="close-btn" onclick="closePrintOverlay()">✕ Close</button>'+head+
-    (d.sel.length&&budgetMonthsOn()?budgetMonthTable(d).replace(/ onclick="[^"]*"/g,"").replace(/<span class="bud-caret">[^<]*<\/span>/g,"").replace(/<i class="sw"[^>]*><\/i>/g,"")+'<style>@page{size:landscape;margin:.4in}#print-overlay .bud-mon{font-size:8.5pt}#print-overlay .bud-mon td,#print-overlay .bud-mon th{padding:4px 5px;white-space:nowrap}#print-overlay .bud-grow td{font-weight:800;background:#eef1f6;color:#1B3254;-webkit-print-color-adjust:exact;print-color-adjust:exact}#print-overlay .bud-row td:first-child{padding-left:14px}#print-overlay .bud-ev td{color:#4a566d;font-size:8pt}#print-overlay .bud-ev td:first-child{padding-left:26px}#print-overlay .bud-z{color:#b4bccb}</style>':d.sel.length?'<table><thead><tr><th>Budget / event type</th><th class="r">Events</th><th class="r">Actual cost</th><th class="r">Avg. per event</th><th class="r">Share</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td>Total</td><td class="r">'+d.total.n+'</td><td class="r">'+fMoney(d.total.cost)+'</td><td class="r">'+(d.total.n?fMoney(d.total.avg):"—")+'</td><td class="r">100%</td></tr></tfoot></table>':'<p>Nothing picked.</p>')+
+    (!budgetShow("cost")?"":d.sel.length&&budgetMonthsOn()?budgetMonthTable(d).replace(/ onclick="[^"]*"/g,"").replace(/<span class="bud-caret">[^<]*<\/span>/g,"").replace(/<i class="sw"[^>]*><\/i>/g,"")+'<style>@page{size:landscape;margin:.4in}#print-overlay .bud-mon{font-size:8.5pt}#print-overlay .bud-mon td,#print-overlay .bud-mon th{padding:4px 5px;white-space:nowrap}#print-overlay .bud-grow td{font-weight:800;background:#eef1f6;color:#1B3254;-webkit-print-color-adjust:exact;print-color-adjust:exact}#print-overlay .bud-row td:first-child{padding-left:14px}#print-overlay .bud-ev td{color:#4a566d;font-size:8pt}#print-overlay .bud-ev td:first-child{padding-left:26px}#print-overlay .bud-z{color:#b4bccb}</style>':d.sel.length?'<table><thead><tr><th>Budget / event type</th><th class="r">Events</th><th class="r">Actual cost</th><th class="r">Avg. per event</th><th class="r">Share</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td>Total</td><td class="r">'+d.total.n+'</td><td class="r">'+fMoney(d.total.cost)+'</td><td class="r">'+(d.total.n?fMoney(d.total.avg):"—")+'</td><td class="r">100%</td></tr></tfoot></table>':'<p>Nothing picked.</p>')+
+    budgetPrintExtra(d)+
     '<div class="note">Actual cost = each event\'s purchases minus credits. Printed '+new Date().toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})+' from delcEVENTS.</div>';
   ov.style.display="block";document.body.style.overflow="hidden";setTimeout(function(){window.print();},250);
 }
