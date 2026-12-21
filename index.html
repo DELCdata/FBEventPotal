@@ -1130,7 +1130,7 @@ function pantryHtml(ds,tot){
     <p class="pn-note">Supplies show up here when someone picks this event on the HS Pantry <em>Dispense</em> screen, or posts a Motivational Mug close-out to it.</p>
     <a class="btn" style="margin-top:12px" href="https://delcdata.github.io/HSPMugPantry/">Open HS Pantry</a>`;
   return ds.map(d=>`<div class="pn-group">
-      <div class="pn-head"><span><strong>${new Date(d.date).toLocaleDateString()}</strong> · ${esc(d.operator||"")}${d.notes?" · "+esc(d.notes):""}</span><span>${fC(pnCost(d))}</span></div>
+      <div class="pn-head"><span><strong>${new Date(d.date).toLocaleDateString()}</strong> · ${esc(d.operator||"")}${d.notes?" · "+esc(d.notes):""}</span><span style="display:flex;gap:10px;align-items:center;white-space:nowrap"><a class="btn btn-sm" href="https://delcdata.github.io/HSPMugPantry/?dispense=${encodeURIComponent(d.id)}" title="Fix quantities or reverse this in delcPANTRY">✏️ Edit / Reverse</a>${fC(pnCost(d))}</span></div>
       <div style="overflow-x:auto"><table style="min-width:420px"><thead><tr><th>Item</th><th>Pantry</th><th class="r">Qty</th><th class="r">Unit cost</th><th class="r">Cost</th></tr></thead><tbody>
       ${(d.lines||[]).map(l=>`<tr><td><strong>${esc(l.name)}</strong>${l.brand?` <span style="color:var(--muted)">· ${esc(l.brand)}</span>`:""}${l.source?`<div style="font-size:11px;color:var(--muted)">${esc(l.source)}</div>`:""}</td><td>${esc(PN_LBL[l.pantry]||l.pantry||"")}</td><td class="r">${(+l.qty||0).toFixed(2)}</td><td class="r">${l.unitCost?fC(l.unitCost):"—"}</td><td class="r" style="font-weight:600">${l.unitCost?fC((+l.qty||0)*(+l.unitCost||0)):"—"}</td></tr>`).join("")}
       </tbody></table></div></div>`).join("")+
